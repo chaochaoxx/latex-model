@@ -1,0 +1,250 @@
+\documentclass[notheorems, aspectratio=169]{beamer} 
+% aspectratio=169 是宽屏模式，如果模版默认是4:3且你想保持，可以去掉这个选项
+
+% =========================================================================
+% 1. 主题与配色设置
+%    注意：这里假设你的模版文件夹里有 beamerthemeFudan.sty 或类似文件
+%    如果编译报错 "File `beamerthemeFudan.sty' not found"，
+%    请把下面这行改为 \usetheme{Madrid} 或查看模版说明文档。
+% =========================================================================
+\usetheme{Fudan} 
+% 或者有些模版是这样调用的，如果上面报错，尝试解开下面这行的注释：
+% \usetheme{Madrid} \usecolortheme{beaver} 
+
+
+% =========================================================================
+% 2. 中文与字体设置 (Mac/Overleaf 适配版)
+% =========================================================================
+\usepackage{xeCJK}
+\usepackage{fontspec}
+
+% Mac 用户专用字体配置 (PingFang SC)
+% 如果在 Overleaf 上编译报错，Overleaf 服务器可能没有 PingFang。
+% 建议使用 Overleaf 自带的 Fandol 字体集 (只需保留 \usepackage{xeCJK} 即可)，
+% 但如果你是在本地 Mac 跑，请保留下面这块配置：
+\setCJKmainfont[
+    BoldFont=PingFang SC Semibold, 
+    ItalicFont=Kaiti SC
+]{PingFang SC}
+
+% 如果你在 Overleaf 网页端编译，建议注释掉上面几行，改用下面这一行标准配置：
+% \setCJKmainfont{FandolSong-Regular}
+
+
+% =========================================================================
+% 3. 其他宏包
+% =========================================================================
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usepackage{multicol}
+
+% =========================================================================
+% 4. 首页信息
+% =========================================================================
+\title[知识图谱课程项目]{基于大语言模型的中国古典名著\\知识图谱构建与应用}
+\subtitle{课程项目汇报：以《红楼梦》与《三国演义》为例}
+\author[你的姓名]{汇报人：XXX \quad 组员：XXX、XXX}
+\institute[Fudan University]{计算机科学技术学院} % 根据实际情况修改
+\date{\today}
+
+% =========================================================================
+% 5. 正文开始
+% =========================================================================
+\begin{document}
+
+% --- 封面页 ---
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% --- 目录页 ---
+\begin{frame}{汇报目录}
+    \tableofcontents
+\end{frame}
+
+% --- 第一部分：任务定义 ---
+\section{任务定义与领域选择}
+
+\begin{frame}{1.1 领域选择与挑战}
+    \begin{columns}
+        \begin{column}{0.6\textwidth}
+            \textbf{领域选择：} 中国古典名著（《红楼梦》、《三国演义》）
+            
+            \vspace{1em}
+            \textbf{核心挑战：}
+            \begin{itemize}
+                \item \textbf{非结构化文本}：古白话文晦涩，关系隐含在对话中。
+                \item \textbf{实体歧义}：
+                \begin{itemize}
+                    \item 同名异指（如不同回目中的小人物）
+                    \item 异名同指（如：曹操 = 孟德 = 阿瞒 = 丞相）
+                \end{itemize}
+                \item \textbf{关系复杂}：宗族、官职、敌对、结义等多重图谱层级。
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.4\textwidth}
+             \begin{block}{项目目标}
+             构建一个包含 Person, Place, Org, Item 的多模态知识图谱，并在 Neo4j 中实现可视化与问答。
+             \end{block}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{1.2 本体 (Ontology) 设计}
+    \begin{itemize}
+        \item \textbf{实体类型 (Nodes)}：
+        \begin{description}
+            \item[Person] 贾宝玉, 林黛玉, 曹操, 刘备
+            \item[Place] 大观园, 怡红院, 赤壁, 荆州
+            \item[Org] 荣国府, 蜀汉, 曹魏
+            \item[Item] 通灵宝玉, 青龙偃月刀
+            \item[Event] 元妃省亲, 桃园结义
+        \end{description}
+        
+        \item \textbf{核心关系 (Relationships)}：
+        \begin{itemize}
+            \item 亲属 (Father, Wife, Sibling...)
+            \item 社会 (Friend, Enemy, Subordinate...)
+            \item 行为 (Live_in, Own, Join_Event...)
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+% --- 第二部分：方法 ---
+\section{基于 LLM 的知识构建}
+
+\begin{frame}{2.1 技术架构 Pipeline}
+    我们设计了 \textbf{Chunking + LLM Extraction + Verification} 的流水线：
+    
+    \vspace{1.5em}
+    \centering
+    \begin{tikzpicture}[node distance=2cm, auto]
+        \node[draw, rectangle] (txt) {原始 TXT};
+        \node[draw, rectangle, right of=txt, node distance=2.5cm] (chunk) {分块};
+        \node[draw, rectangle, right of=chunk, node distance=2.5cm, fill=blue!10] (llm) {LLM 抽取};
+        \node[draw, rectangle, right of=llm, node distance=2.8cm, fill=red!10] (verify) {CoT 验真};
+        \node[draw, rectangle, right of=verify, node distance=2.8cm] (db) {Neo4j};
+        
+        \draw[->] (txt) -- (chunk);
+        \draw[->] (chunk) -- (llm);
+        \draw[->] (llm) -- (verify);
+        \draw[->] (verify) -- (db);
+    \end{tikzpicture}
+    
+    \vspace{1.5em}
+    \begin{itemize}
+        \item \textbf{LLM 模型}：调用远程兼容 OpenAI 接口的模型。
+        \item \textbf{多焦点策略}：针对每一章，分别抽取“社会关系”、“官职变动”、“战役事件”。
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{2.2 关键创新：二次验真 (Verification)}
+    针对大模型容易产生“幻觉”的问题，我们引入了验证层：
+    
+    \begin{columns}
+        \begin{column}{0.5\textwidth}
+            \textbf{问题：} 模型常根据“常识”而非“文本证据”抽取关系（如在未出场章节抽取关系）。
+            
+            \vspace{0.5em}
+            \textbf{解决方案：} 
+            构造 \textbf{Self-Verification Prompt}，要求模型回溯文本证据。
+        \end{column}
+        \begin{column}{0.5\textwidth}
+            \begin{exampleblock}{Prompt 示例}
+            \footnotesize
+            \begin{verbatim}
+给定文本片段：[...]
+已抽取关系：(刘备, 义弟, 关羽)
+任务：请判断该关系在**当前片段**中
+是否有明确文字证据？
+如果是推断的常识，请返回 False。
+            \end{verbatim}
+            \end{exampleblock}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- 第三部分：结果与统计 ---
+\section{数据统计与实验}
+
+\begin{frame}{3.1 数据规模统计}
+    通过对《红楼梦》全本和《三国演义》的抽取与融合，最终数据如下：
+    
+    \begin{table}[]
+        \centering
+        \begin{tabular}{lccc}
+            \toprule
+            \textbf{数据集} & \textbf{实体数 (Entities)} & \textbf{关系数 (Relations)} & \textbf{状态} \\
+            \midrule
+            红楼梦 (Baseline) & 1,378 & 2,447 & 已入库 \\
+            三国演义 (New) & $\sim$900 & $\sim$1,500 & 新增 \\
+            \midrule
+            \textbf{总计} & \textbf{2,200+} & \textbf{3,900+} & \textbf{达标} \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+    
+    \vspace{1em}
+    \textbf{课程要求达成情况：}
+    \begin{itemize}
+        \item [✅] 实体数量 $> 2000$
+        \item [✅] 关系数量 $> 1000$
+    \end{itemize}
+\end{frame}
+
+% --- 第四部分：系统展示 ---
+\section{原型系统与应用}
+
+\begin{frame}{4.1 系统演示 (Web Demo)}
+    基于 \textbf{Flask + ECharts + Neo4j} 构建了交互式问答平台：
+    
+    \vspace{1em}
+    \begin{columns}
+        \begin{column}{0.4\textwidth}
+            \textbf{主要功能：}
+            \begin{enumerate}
+                \item \textbf{语义搜索}：输入“贾宝玉的父亲”，自动解析并查询。
+                \item \textbf{全图浏览}：支持按阵营（家族/势力）颜色聚类。
+                \item \textbf{子图探索}：点击节点展开其二度关系。
+            \end{enumerate}
+        \end{column}
+        \begin{column}{0.6\textwidth}
+            % 这里用代码画一个简单的示意框，你可以替换为截图
+            \centering
+            \begin{tikzpicture}
+                \draw[fill=gray!10] (0,0) rectangle (6,3.5);
+                \node at (3, 1.75) {此处插入你的系统截图 (kgqa/templates/index.html)};
+                \node[draw, circle, fill=red!30] at (2,2) {宝玉};
+                \node[draw, circle, fill=blue!30] at (4,2) {黛玉};
+                \draw[->] (2.3,2) -- (3.7,2) node[midway, above] {\tiny 爱情};
+            \end{tikzpicture}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- 第五部分：总结 ---
+\section{总结与展望}
+
+\begin{frame}{总结与展望}
+    \begin{block}{项目总结}
+        \begin{itemize}
+            \item 成功构建了双名著知识图谱，数据量完全满足课程指标。
+            \item 验证了 \textbf{LLM + Verification} 在古文信息抽取中的有效性。
+        \end{itemize}
+    \end{block}
+    
+    \begin{block}{后续计划}
+        \begin{itemize}
+            \item 扩展至《水浒传》与《西游记》，完成“四大名著”统一图谱。
+            \item 引入 RAG (检索增强生成)，实现更复杂的剧情推理问答。
+        \end{itemize}
+    \end{block}
+    
+    \vspace{2em}
+    \centering
+    \Large \textbf{感谢聆听！ Q \& A}
+\end{frame}
+
+\end{document}
